@@ -374,9 +374,9 @@ const synth=window.speechSynthesis;
 const tts={on:false,playing:false,ps:[],idx:0,k:0,sents:[],u:null,lock:null};
 const RATES=[0.8,1,1.2,1.5,1.8];
 function jaVoices(){try{return synth.getVoices().filter(v=>/^ja/i.test(v.lang))}catch(e){return[]}}
-function pickVoice(){const vs=jaVoices();const ex=vs.find(v=>v.name===cfg.voice);if(ex)return ex;const k=vs.filter(v=>/kyoko/i.test(v.name));return k.find(v=>/enhanced|premium|拡張|高品質/i.test(v.name))||k[0]||null}
+function pickVoice(){const vs=jaVoices();const ex=vs.find(v=>v.name===cfg.voice);if(ex)return ex;return null}
 function fillVoices(){const vs=jaVoices(),sel=$('sVoice');
-  sel.innerHTML='<option value="">おまかせ（Kyokoを優先）</option>'+vs.map((v,i)=>`<option value="${i}"></option>`).join('');
+  sel.innerHTML='<option value="">iPhone・Androidの設定に従う</option>'+vs.map((v,i)=>`<option value="${i}"></option>`).join('');
   vs.forEach((v,i)=>{const o=sel.options[i+1];o.value=v.name;o.textContent=v.name+(v.localService?'':'（要通信）')});
   sel.value=vs.some(v=>v.name===cfg.voice)?cfg.voice:'';}
 function readText(p){const c=p.cloneNode(true);c.querySelectorAll('ruby').forEach(r=>{const rt=r.querySelector('rt');r.replaceWith(rt?rt.textContent:r.textContent)});return c.textContent.replace(/​/g,'').trim()}
