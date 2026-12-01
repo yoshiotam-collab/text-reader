@@ -342,7 +342,7 @@ document.addEventListener('keydown',e=>{
   else if(k==='PageUp'||(!isV()&&k==='ArrowUp')){e.preventDefault();turn(-1)}
 });
 $('seek').addEventListener('input',e=>{setFrac(e.target.value/1000);update()});
-$('bSet').onclick=()=>{$('tocSheet').hidden=true;$('setSheet').hidden=!$('setSheet').hidden};
+$('bSet').onclick=()=>{$('tocSheet').hidden=true;try{if(typeof fillVoices==='function')fillVoices()}catch(e){}$('setSheet').hidden=!$('setSheet').hidden};
 $('setClose').onclick=()=>$('setSheet').hidden=true;
 $('bToc').onclick=()=>{
   $('setSheet').hidden=true;
@@ -434,7 +434,7 @@ $('tNext').onclick=()=>jump(1);
 $('tRate').onclick=()=>{const i=RATES.indexOf(cfg.rate);cfg.rate=RATES[(i+1)%RATES.length];ls.set('cfg',cfg);$('tRate').textContent=cfg.rate.toFixed(1)+'×';if(tts.playing)restart()};
 $('sVoice').addEventListener('change',e=>{cfg.voice=e.target.value;ls.set('cfg',cfg);if(tts.playing)restart()});
 if(synth){fillVoices();try{synth.addEventListener('voiceschanged',fillVoices)}catch(e){synth.onvoiceschanged=fillVoices}}else{$('bTts').hidden=true;$('voiceRow').hidden=true}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&tts.playing)wake(true)});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(synth)fillVoices();if(tts.playing)wake(true)}});
 function flush(){if(cur){clearTimeout(saveT);cur.pos=frac();cur.updated=Date.now();putMeta(cur);ls.set('last',cur.id)}}
 addEventListener('pagehide',flush);document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
 let rT=0;addEventListener('resize',()=>{clearTimeout(rT);const f=frac();rT=setTimeout(()=>{geom();setFrac(f);update()},120)});
