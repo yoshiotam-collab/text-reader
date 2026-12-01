@@ -85,6 +85,14 @@ input[type=range]{flex:1;accent-color:var(--acc);height:44px}
 .toc a{display:block;padding:10px 4px;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none}
 .empty{color:var(--sub);padding:16px 0}
 .toast{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 64px);transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:8px 14px;border-radius:20px;font-size:14px;z-index:9;white-space:nowrap}
+.page p.reading{background:color-mix(in srgb,var(--acc) 13%,transparent);border-radius:4px}
+.tts{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 34px);z-index:4;display:flex;align-items:center;gap:2px;background:var(--bar);border:1px solid var(--line);border-radius:28px;padding:4px 6px;box-shadow:0 4px 18px rgb(0 0 0/.14);white-space:nowrap}
+.tts button{border-radius:22px;padding:0 10px}
+.tts .play{background:var(--acc);color:#fff;min-width:56px}
+.tts .play:hover{background:var(--acc)}
+.app.reading .tts{bottom:calc(env(safe-area-inset-bottom,0px) + 30px)}
+.app:not(.hide) .tts{bottom:calc(env(safe-area-inset-bottom,0px) + 84px)}
+select{font:inherit;font-size:16px;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 10px;max-width:100%}
 @media(prefers-reduced-motion:reduce){.bar,.ribbon{transition:none}}
 </style>
 </head>
@@ -98,11 +106,20 @@ input[type=range]{flex:1;accent-color:var(--acc);height:44px}
   <div class="bar top">
     <button id="bLib" aria-label="本棚">本棚</button>
     <div class="ttl" id="tTitle"></div>
+    <button id="bTts" aria-label="読み上げ">音声</button>
     <button id="bToc" aria-label="目次">目次</button>
     <button id="bSet" aria-label="表示設定">Aa</button>
   </div>
   <div class="bar bot">
     <div class="slider"><span id="pct">0%</span><input class="seek" id="seek" type="range" min="0" max="1000" value="0" aria-label="読書位置"><span id="pg"></span></div>
+  </div>
+
+  <div class="tts" id="ttsBar" hidden>
+    <button id="tPrev" aria-label="前の段落へ">◀◀</button>
+    <button id="tPlay" class="play" aria-label="再生・一時停止">❚❚</button>
+    <button id="tNext" aria-label="次の段落へ">▶▶</button>
+    <button id="tRate" aria-label="読み上げ速度">1.0×</button>
+    <button id="tStop" aria-label="読み上げを終了">✕</button>
   </div>
 
   <div class="sheet" id="setSheet" hidden>
@@ -111,6 +128,7 @@ input[type=range]{flex:1;accent-color:var(--acc);height:44px}
     <div class="row"><label>文字サイズ</label><div class="seg"><button id="fsDn" aria-label="小さく">A−</button><button id="fsUp" aria-label="大きく">A＋</button></div><span id="fsVal" style="color:var(--sub);font-size:14px"></span></div>
     <div class="row"><label>行間</label><div class="seg" id="sLh"><button data-v="1.6">狭い</button><button data-v="1.85">標準</button><button data-v="2.1">広い</button></div></div>
     <div class="row"><label>書体</label><div class="seg" id="sFont"><button data-v="mincho">明朝</button><button data-v="gothic">ゴシック</button></div></div>
+    <div class="row" id="voiceRow"><label>読み上げ声</label><select id="sVoice" aria-label="読み上げの声"></select></div>
     <div class="row"><label>背景</label><div class="seg" id="sTheme"><button data-v="auto">自動</button><button data-v="white">白</button><button data-v="sepia">生成り</button><button data-v="night">夜</button></div></div>
   </div>
 
@@ -167,7 +185,8 @@ const SAMPLE=`栞のある部屋
 　このリーダーは、そんなふうに本を読むための小さな道具です。
 　画面の左側をタップすると次のページへ、右側をタップすると前のページへ進みます。真ん中をタップすると、上下に操作バーが現れます。
 　「Aa」から文字の大きさや行間、背景の色、縦書きと横書きを切り替えられます。「本棚」からは、お手持ちのテキストファイルを開けます。
-　青空文庫の形式で書かれたルビ、たとえば｜栞《しおり》や書斎《しょさい》のような読みがなは、自動で漢字の上に表示されます。傍点もこのように強調されます［＃「強調」に傍点］。
+　青空文庫の形式で書かれたルビ、たとえば｜栞《しおり》や書斎《しょさい》のような読みがなは、自動で漢字の上に表示されます。傍点もこのように強調［＃「強調」に傍点］されます。
+　「音声」を押すと、表示しているページから読み上げが始まります。ルビのある言葉は読みがなで発音し、読み進めるとページも自動でめくれます。
 　読んでいた位置は自動で記録されるので、次に開いたときは続きから読めます。
 `;
 
@@ -181,7 +200,7 @@ async function getText(id){if(store.memText.has(id))return store.memText.get(id)
 async function delBook(id){store.mem.delete(id);store.memText.delete(id);await tx('meta','readwrite',s=>s.delete(id));await tx('texts','readwrite',s=>s.delete(id))}
 
 const ls={get(k,d){try{const v=localStorage.getItem('txr.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('txr.'+k,JSON.stringify(v))}catch(e){}}};
-const cfg=Object.assign({mode:'v',fs:19,lh:'1.85',font:'mincho',theme:'auto'},ls.get('cfg',{}));
+const cfg=Object.assign({mode:'v',fs:19,lh:'1.85',font:'mincho',theme:'auto',rate:1,voice:''},ls.get('cfg',{}));
 let cur=null,toc=[],negRTL=true,saveT=0;
 
 function decode(buf){
@@ -240,7 +259,7 @@ function geom(){
   const pitch=parseFloat(getComputedStyle(app).getPropertyValue('--pitch'))||32;
   const sa=n=>{const d=document.createElement('div');d.style.cssText='position:absolute;height:env(safe-area-inset-'+n+',0px)';app.appendChild(d);const h=d.offsetHeight;d.remove();return h};
   const W=app.clientWidth,H=app.clientHeight,st=sa('top'),sb=sa('bottom');
-  const top=Math.max(28,st)+8,bot=Math.max(30,sb)+12;
+  const top=Math.max(28,st)+8,bot=Math.max(30,sb)+12+(app.classList.contains('reading')?62:0);
   if(isV()){
     const n=Math.max(1,Math.floor((W-44)/pitch)),w=n*pitch,l=Math.round((W-w)/2);
     Object.assign(page.style,{top:top+'px',bottom:bot+'px',left:l+'px',right:(W-w-l)+'px'});
@@ -280,7 +299,7 @@ async function openBook(id){
   let text=await getText(id);
   if(id===SAMPLE_ID&&(!m||text==null)){m=m||{id,name:SAMPLE_NAME,size:SAMPLE.length,pos:0,updated:Date.now()};text=SAMPLE;await putMeta(m);await putText(id,text)}
   if(!m||text==null){toast('本が見つかりませんでした');return showLib()}
-  cur=m;render(text);
+  stopTts();cur=m;render(text);
   $('tTitle').textContent=m.name;$('fTitle').textContent=m.name;
   $('lib').hidden=true;
   requestAnimationFrame(()=>{detectRTL();setFrac(m.pos||0);update();page.focus({preventScroll:true})});
@@ -333,7 +352,7 @@ $('bToc').onclick=()=>{
 };
 $('toc').addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();const el=$('L'+a.dataset.i);if(el){el.scrollIntoView({block:'start',inline:'start'});const s=step();setPos(Math.round(getPos()/s)*s)}$('tocSheet').hidden=true;app.classList.add('hide');update()});
 $('tocClose').onclick=()=>$('tocSheet').hidden=true;
-function relayout(fn){const f=frac();fn();applyCfg();requestAnimationFrame(()=>{detectRTL();setFrac(f);update()})}
+function relayout(fn){stopTts();const f=frac();fn();applyCfg();requestAnimationFrame(()=>{detectRTL();setFrac(f);update()})}
 [['sMode','mode'],['sLh','lh'],['sFont','font'],['sTheme','theme']].forEach(([id,key])=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(b)relayout(()=>cfg[key]=b.dataset.v)}));
 $('fsDn').onclick=()=>relayout(()=>cfg.fs=Math.max(13,cfg.fs-1));
 $('fsUp').onclick=()=>relayout(()=>cfg.fs=Math.min(34,cfg.fs+1));
@@ -351,6 +370,70 @@ $('books').addEventListener('click',async e=>{
     await delBook(id);if(cur&&cur.id===id)cur=null;showLib();return}
   if(e.target.closest('.open'))openBook(id);
 });
+const synth=window.speechSynthesis;
+const tts={on:false,playing:false,ps:[],idx:0,k:0,sents:[],u:null,lock:null};
+const RATES=[0.8,1,1.2,1.5,1.8];
+function jaVoices(){try{return synth.getVoices().filter(v=>/^ja/i.test(v.lang))}catch(e){return[]}}
+function fillVoices(){const vs=jaVoices(),sel=$('sVoice');
+  sel.innerHTML='<option value="">標準の日本語音声</option>'+vs.map((v,i)=>`<option value="${i}"></option>`).join('');
+  vs.forEach((v,i)=>{const o=sel.options[i+1];o.value=v.name;o.textContent=v.name+(v.localService?'':'（要通信）')});
+  sel.value=vs.some(v=>v.name===cfg.voice)?cfg.voice:'';}
+function readText(p){const c=p.cloneNode(true);c.querySelectorAll('ruby').forEach(r=>{const rt=r.querySelector('rt');r.replaceWith(rt?rt.textContent:r.textContent)});return c.textContent.replace(/​/g,'').trim()}
+function splitS(t){
+  const parts=t.match(/[^。！？!?]+[。！？!?]*[」』）)]*|[。！？!?」』）)]+/g)||[t];const out=[];
+  parts.forEach(x=>{if(out.length&&(x.length<6||out[out.length-1].length<6))out[out.length-1]+=x;else out.push(x)});
+  return out.flatMap(x=>{if(x.length<=180)return[x];const r=[];let b='';x.split(/(?<=、)/).forEach(y=>{if((b+y).length>180&&b){r.push(b);b=''}b+=y});if(b)r.push(b);return r});
+}
+function firstVisible(){const pr=page.getBoundingClientRect();
+  for(let i=0;i<tts.ps.length;i++){const r=tts.ps[i].getBoundingClientRect();
+    if(isV()?(r.left<pr.right-2&&r.right>pr.left+2):(r.bottom>pr.top+2&&r.top<pr.bottom-2))return i}
+  return 0}
+function ensureVisible(p,f){const r=p.getBoundingClientRect(),pr=page.getBoundingClientRect(),s=step();
+  if(isV()){const x=r.right-f*r.width;if(x<pr.left+4||x>pr.right+4){setPos(Math.floor((getPos()+(pr.right-x))/s+1e-3)*s);update()}}
+  else{const y=r.top+f*r.height;if(y>pr.bottom-4||y<pr.top-4){setPos(Math.floor((getPos()+(y-pr.top))/s+1e-3)*s);update()}}}
+function mark(){tts.ps.forEach(x=>x.classList.remove('reading'));const p=tts.ps[tts.idx];if(tts.on&&p)p.classList.add('reading')}
+async function wake(on){try{if(on&&!tts.lock&&navigator.wakeLock){tts.lock=await navigator.wakeLock.request('screen');tts.lock.addEventListener('release',()=>tts.lock=null)}else if(!on&&tts.lock){tts.lock.release();tts.lock=null}}catch(e){}}
+function speakNext(){
+  if(!tts.on||!tts.playing)return;
+  while(tts.idx<tts.ps.length&&tts.k>=tts.sents.length){
+    if(tts.sents.length){tts.idx++;tts.k=0}
+    const p=tts.ps[tts.idx];if(!p)break;
+    tts.sents=splitS(readText(p));if(!readText(p))tts.sents=[];
+    if(!tts.sents.length){tts.idx++;tts.sents=[]}
+  }
+  const p=tts.ps[tts.idx];
+  if(!p){stopTts();toast('最後まで読み上げました');return}
+  mark();
+  const before=tts.sents.slice(0,tts.k).join('').length,total=tts.sents.join('').length||1;
+  ensureVisible(p,Math.min(.98,before/total));
+  const u=new SpeechSynthesisUtterance(tts.sents[tts.k]);
+  u.lang='ja-JP';u.rate=cfg.rate;
+  const v=jaVoices().find(v=>v.name===cfg.voice);if(v)u.voice=v;
+  u.onend=()=>{if(tts.u===u&&tts.playing){tts.k++;speakNext()}};
+  u.onerror=e=>{if(tts.u===u&&tts.playing&&e.error!=='interrupted'&&e.error!=='canceled'){tts.k++;setTimeout(speakNext,30)}};
+  tts.u=u;synth.speak(u);
+}
+function restart(){tts.u=null;synth.cancel();setTimeout(speakNext,60)}
+function setPlaying(on){tts.playing=on;$('tPlay').textContent=on?'❚❚':'▶';wake(on);if(on)restart();else{tts.u=null;synth.cancel()}}
+function startTts(){
+  if(!synth){toast('この端末は読み上げに対応していません');return}
+  tts.ps=[...textEl.querySelectorAll('p[id]')];if(!tts.ps.length)return;
+  tts.on=true;tts.idx=firstVisible();tts.k=0;tts.sents=splitS(readText(tts.ps[tts.idx]));if(!readText(tts.ps[tts.idx]))tts.sents=[];
+  $('ttsBar').hidden=false;$('tRate').textContent=cfg.rate.toFixed(1)+'×';
+  app.classList.add('hide','reading');regeom();setPlaying(true);
+}
+function stopTts(){if(!tts.on)return;tts.on=false;tts.playing=false;tts.u=null;try{synth.cancel()}catch(e){}mark();$('ttsBar').hidden=true;app.classList.remove('reading');regeom();wake(false)}
+function regeom(){const f=frac();geom();setFrac(f);update()}
+function jump(d){if(!tts.on)return;tts.idx=Math.max(0,Math.min(tts.ps.length-1,tts.idx+d));tts.k=0;const p=tts.ps[tts.idx];tts.sents=readText(p)?splitS(readText(p)):[];mark();if(tts.playing)restart();else ensureVisible(p,0)}
+$('bTts').onclick=()=>tts.on?stopTts():startTts();
+$('tPlay').onclick=()=>setPlaying(!tts.playing);
+$('tStop').onclick=stopTts;
+$('tPrev').onclick=()=>jump(-1);
+$('tNext').onclick=()=>jump(1);
+$('tRate').onclick=()=>{const i=RATES.indexOf(cfg.rate);cfg.rate=RATES[(i+1)%RATES.length];ls.set('cfg',cfg);$('tRate').textContent=cfg.rate.toFixed(1)+'×';if(tts.playing)restart()};
+$('sVoice').addEventListener('change',e=>{cfg.voice=e.target.value;ls.set('cfg',cfg);if(tts.playing)restart()});
+if(synth){fillVoices();try{synth.addEventListener('voiceschanged',fillVoices)}catch(e){synth.onvoiceschanged=fillVoices}}else{$('bTts').hidden=true;$('voiceRow').hidden=true}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&tts.playing)wake(true)});
 function flush(){if(cur){clearTimeout(saveT);cur.pos=frac();cur.updated=Date.now();putMeta(cur);ls.set('last',cur.id)}}
 addEventListener('pagehide',flush);document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
 let rT=0;addEventListener('resize',()=>{clearTimeout(rT);const f=frac();rT=setTimeout(()=>{geom();setFrac(f);update()},120)});
